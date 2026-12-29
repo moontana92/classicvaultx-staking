@@ -1,0 +1,35 @@
+name: Test and build contract
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run contract tests
+        run: |
+          ./test.sh
+          git checkout Cargo.lock
+      - name: Install Solana tools
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Build for Solana
+        run: |
+          solana --version
+          cargo build-sbf --version
+          cargo build-sbf --manifest-path programs/classicvaultx-staking/Cargo.toml
+      - name: Show size, launch cost and checksum
+        run: |
+          cd target/deploy
+          ls -l classicvaultx_staking.so
+          sha256sum classicvaultx_staking.so
+          solana rent "$(stat -c %s classicvaultx_staking.so)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classicvaultx-staking-program
+          path: target/deploy/classicvaultx_staking.so
