@@ -22,13 +22,24 @@ jobs:
         run: |
           solana --version
           cargo build-sbf --version
-          cargo build-sbf --manifest-path programs/classicvaultx-staking/Cargo.toml
+          cargo build-sbf --help | grep -A3 -- --arch
+          # v0 is the program format every current Solana cluster accepts.
+          cargo build-sbf --arch v0 --manifest-path programs/classicvaultx-staking/Cargo.toml
+          readelf -h target/deploy/classicvaultx_staking.so | grep -E "Machine|Flags"
       - name: Run the same tests against the compiled contract
         run: |
-          TEST_COMPILED=1 BPF_OUT_DIR="$PWD/target/deploy" ./test.sh --test chain -- --test-threads=1 --nocapture > compiled.log 2>&1 || { tail -80 compiled.log; exit 1; }
+          TEST_COMPILED=1 BPF_OUT_DIR="$PWD/target/deploy" ./test.sh --test chain -- --test-threads=1 --nocapture > compiled.log 2>&1 || { grep -vE "DEBUG" compiled.log | tail -40; exit 1; }
           grep -E "^test |test result" compiled.log
           echo "Highest compute use:"; grep -oE "$(grep -oE '^declare_id!\("[^"]+' programs/classicvaultx-staking/src/lib.rs | cut -d'"' -f2) consumed [0-9]+" compiled.log | awk '{print $3}' | sort -n | tail -1
           git checkout Cargo.lock
+      - name: Launch on a local node with mainnet's current rules
+        run: |
+          solana-test-validator --reset --quiet --clone-feature-set --url mainnet-beta > validator.log 2>&1 &
+          for i in $(seq 1 60); do solana -ul cluster-version >/dev/null 2>&1 && break; sleep 2; done
+          solana-keygen new --no-bip39-passphrase --silent -o /tmp/ci-payer.json
+          solana -ul -k /tmp/ci-payer.json airdrop 10
+          solana -ul -k /tmp/ci-payer.json program deploy target/deploy/classicvaultx_staking.so --output json | grep -v ignature
+          solana -ul -k /tmp/ci-payer.json balance
       - name: Show size, launch cost and checksum
         run: |
           cd target/deploy
