@@ -42,7 +42,8 @@ fn pda(parts: &[&[u8]]) -> Pubkey { Pubkey::find_program_address(parts, &ID).0 }
 impl World {
     async fn new(kind: Kind) -> (Self, User) {
         let mut test = ProgramTest::new("classicvaultx_staking", ID, processor!(entry));
-        test.prefer_bpf(false);
+        // TEST_COMPILED=1 runs the real on-chain file instead of the source.
+        test.prefer_bpf(std::env::var("TEST_COMPILED").is_ok());
         let ctx = test.start_with_context().await;
         let admin_key = ctx.payer.insecure_clone();
         let mint = Keypair::new();
