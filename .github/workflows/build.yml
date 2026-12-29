@@ -36,28 +36,18 @@ jobs:
           rm target/deploy/classicvaultx_staking.so
           cargo build-sbf --arch v3 --manifest-path programs/classicvaultx-staking/Cargo.toml
           readelf -h target/deploy/classicvaultx_staking.so | grep Flags
-      - name: Launch on a local node with mainnet's current rules
+      - name: Test the website's code against the launch version, under mainnet's current rules
         run: |
-          solana-test-validator --reset --quiet --clone-feature-set --url mainnet-beta > validator.log 2>&1 &
+          ID=$(grep -oE '^declare_id!\("[^"]+' programs/classicvaultx-staking/src/lib.rs | cut -d'"' -f2)
+          solana-test-validator --reset --quiet --clone-feature-set --url mainnet-beta --upgradeable-program "$ID" target/deploy/classicvaultx_staking.so none > validator.log 2>&1 &
           for i in $(seq 1 60); do solana -ul cluster-version >/dev/null 2>&1 && break; sleep 2; done
-          solana-keygen new --no-bip39-passphrase --silent -o /tmp/ci-payer.json
-          solana -ul -k /tmp/ci-payer.json airdrop 10
-          solana -ul -k /tmp/ci-payer.json program deploy target/deploy/classicvaultx_staking.so --output json | grep -v ignature
-          solana -ul -k /tmp/ci-payer.json balance
+          cd web && npm install --no-fund --no-audit && npx tsc && npx tsx e2e.ts ../target/deploy/classicvaultx_staking.so
       - name: Show size, launch cost and checksum
         run: |
           cd target/deploy
           ls -l classicvaultx_staking.so
           sha256sum classicvaultx_staking.so
           solana rent "$(stat -c %s classicvaultx_staking.so)"
-      - name: Try the devnet launcher on the local node
-        run: |
-          cp target/deploy/classicvaultx_staking.so devnet/
-          cd devnet && npm install --no-fund --no-audit
-          export DEVNET_TEST_SEED="$(openssl rand -hex 32)" RPC=http://127.0.0.1:8899
-          node launch.mjs
-          echo "--- second run must only confirm"
-          node launch.mjs
       - uses: actions/upload-artifact@v5
         with:
           name: classicvaultx-staking-program

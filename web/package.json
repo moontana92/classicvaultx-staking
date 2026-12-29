@@ -1,0 +1,7 @@
+{
+  "name": "classicvaultx-web-test",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@solana/spl-token": "^0.4.14", "@solana/web3.js": "^1.98.4" },
+  "devDependencies": { "tsx": "^4.20.0", "typescript": "^5.8.3", "@types/node": "^22.15.30" }
+}

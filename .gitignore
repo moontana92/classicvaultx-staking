@@ -5,4 +5,3 @@ test-ledger/
 id.json
 .env*
 node_modules/
-devnet-seed.txt

@@ -23,7 +23,7 @@ unexpected_cfgs = { level = "allow" }
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
-anchor-spl = { version = "0.32.1", default-features = false, features = ["token", "token_2022", "token_2022_extensions"] }
+anchor-spl = { version = "0.32.1", default-features = false, features = ["token", "token_2022", "token_2022_extensions", "associated_token"] }
 
 [dev-dependencies]
 solana-program-test = "2.3"

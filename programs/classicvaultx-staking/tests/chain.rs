@@ -3,6 +3,7 @@ use anchor_lang::{
     solana_program::{account_info::AccountInfo, entrypoint::ProgramResult, instruction::Instruction, system_instruction},
     system_program, AccountDeserialize, InstructionData, ToAccountMetas,
 };
+use anchor_spl::associated_token::{get_associated_token_address_with_program_id, spl_associated_token_account::instruction::create_associated_token_account};
 use anchor_spl::token_2022::spl_token_2022::{
     self,
     extension::{metadata_pointer, transfer_fee, ExtensionType, StateWithExtensions},
@@ -101,12 +102,9 @@ impl World {
     }
 
     async fn token_account(&mut self, c: Coin, owner: &Pubkey) -> Pubkey {
-        let (k, me) = (Keypair::new(), self.ctx.payer.pubkey());
-        self.send(&[
-            system_instruction::create_account(&me, &k.pubkey(), SOL / 100, 165, &c.program),
-            spl_token_2022::instruction::initialize_account3(&c.program, &k.pubkey(), &c.mint, owner).unwrap(),
-        ], &[&k]).await.unwrap();
-        k.pubkey()
+        let me = self.ctx.payer.pubkey();
+        self.send(&[create_associated_token_account(&me, owner, &c.mint, &c.program)], &[]).await.unwrap();
+        get_associated_token_address_with_program_id(owner, &c.mint, &c.program)
     }
 
     async fn accounts_for(&mut self, key: Keypair) -> User {
@@ -159,7 +157,7 @@ impl World {
 
     fn unstake_accounts(&self, u: &User, position: Pubkey) -> acc::Unstake {
         acc::Unstake {
-            owner: u.key.pubkey(), pool: self.pool, position, stake_mint: self.stake.mint, reward_mint: self.reward.mint,
+            caller: u.key.pubkey(), owner: u.key.pubkey(), pool: self.pool, position, stake_mint: self.stake.mint, reward_mint: self.reward.mint,
             stake_vault: self.v(b"stake_vault"), reward_vault: self.v(b"reward_vault"), owner_stake_token: u.stake, owner_reward_token: u.reward,
             stake_token_program: self.stake.program, reward_token_program: self.reward.program,
         }
@@ -187,6 +185,7 @@ impl World {
         let a = self.ctx.banks_client.get_account(account).await.unwrap().unwrap();
         StateWithExtensions::<Token>::unpack(&a.data).unwrap().base.amount
     }
+    async fn sol(&mut self, account: Pubkey) -> u64 { self.ctx.banks_client.get_balance(account).await.unwrap() }
     async fn state(&mut self) -> Pool {
         let a = self.ctx.banks_client.get_account(self.pool).await.unwrap().unwrap();
         Pool::try_deserialize(&mut a.data.as_slice()).unwrap()
@@ -286,8 +285,15 @@ async fn strangers_and_the_owner_cannot_touch_someone_elses_stake() {
     w.forward(7 * DAY).await;
     let position = w.position(&a.key.pubkey(), 0);
     for who in [&thief, &admin] {
+        // Claiming to be the staker, or triggering the payout but redirecting it, both fail.
         let s = w.unstake_accounts(who, position);
         assert!(w.send(&[mk(s, ix::Unstake {})], &[&who.key]).await.is_err());
+        for i in 0..3 {
+            let mut s = w.unstake_accounts(&a, position);
+            s.caller = who.key.pubkey();
+            match i { 0 => s.owner_stake_token = who.stake, 1 => s.owner_reward_token = who.reward, _ => s.owner = who.key.pubkey() }
+            assert!(w.send(&[mk(s, ix::Unstake {})], &[&who.key]).await.is_err());
+        }
     }
     let mut s = w.unstake_accounts(&a, position);
     s.owner_stake_token = thief.stake;
@@ -304,6 +310,27 @@ async fn strangers_and_the_owner_cannot_touch_someone_elses_stake() {
     let vault = w.v(b"stake_vault");
     assert_eq!(w.tokens(vault).await, 100 * ONE);
     w.unstake(&a, 0).await.unwrap();
+}
+
+#[tokio::test]
+async fn anyone_can_trigger_a_finished_payout_but_only_the_staker_receives_it() {
+    let (mut w, admin) = World::ready(true, 100 * ONE).await;
+    w.open(&admin).await;
+    let a = w.user(100 * ONE).await;
+    let bot = w.user(1).await;
+    w.stake(&a, 0, 100 * ONE, 0).await.unwrap();
+    let position = w.position(&a.key.pubkey(), 0);
+    let by_bot = |w: &World| { let mut s = w.unstake_accounts(&a, position); s.caller = bot.key.pubkey(); mk(s, ix::Unstake {}) };
+    let early = by_bot(&w);
+    custom(w.send(&[early], &[&bot.key]).await, LOCKED);
+    w.forward(7 * DAY).await;
+    let (sol_a, sol_bot) = (w.sol(a.key.pubkey()).await, w.sol(bot.key.pubkey()).await);
+    let due = by_bot(&w);
+    w.send(&[due], &[&bot.key]).await.unwrap();
+    assert_eq!((w.tokens(a.stake).await, w.tokens(a.reward).await), (100 * ONE, 15 * ONE));
+    assert_eq!((w.tokens(bot.stake).await, w.tokens(bot.reward).await), (1, 0));
+    assert!(w.sol(a.key.pubkey()).await > sol_a, "the staker gets the account rent back");
+    assert_eq!(w.sol(bot.key.pubkey()).await, sol_bot);
 }
 
 #[tokio::test]

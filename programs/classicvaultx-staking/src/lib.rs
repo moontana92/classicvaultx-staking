@@ -104,6 +104,8 @@ pub mod classicvaultx_staking {
     }
 
     /// Returns the stake and its reward once the lock is over. Works whatever the pool's access setting is.
+    /// Anyone may call this, so payouts can be automatic, but everything goes to the staker:
+    /// tokens to the staker's own standard token accounts, account rent to the staker's wallet.
     pub fn unstake(ctx: Context<Unstake>) -> Result<()> {
         let (amount, reward) = (ctx.accounts.position.amount, ctx.accounts.position.reward);
         require!(Clock::get()?.unix_timestamp >= ctx.accounts.position.unlock_at, StakingError::StillLocked);
@@ -319,8 +321,11 @@ pub struct Stake<'info> {
 
 #[derive(Accounts)]
 pub struct Unstake<'info> {
+    /// Pays the network fee; gets nothing.
+    pub caller: Signer<'info>,
+    /// CHECK: the staker recorded in the position (`has_one` below). Only ever receives.
     #[account(mut)]
-    pub owner: Signer<'info>,
+    pub owner: UncheckedAccount<'info>,
     #[account(mut, has_one = stake_mint, has_one = reward_mint)]
     pub pool: Box<Account<'info, Pool>>,
     #[account(mut, has_one = pool, has_one = owner)]
@@ -331,9 +336,9 @@ pub struct Unstake<'info> {
     pub stake_vault: Box<InterfaceAccount<'info, TokenAccount>>,
     #[account(mut, seeds = [b"reward_vault", pool.key().as_ref()], bump)]
     pub reward_vault: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(mut, token::mint = stake_mint, token::authority = owner, token::token_program = stake_token_program)]
+    #[account(mut, associated_token::mint = stake_mint, associated_token::authority = owner, associated_token::token_program = stake_token_program)]
     pub owner_stake_token: Box<InterfaceAccount<'info, TokenAccount>>,
-    #[account(mut, token::mint = reward_mint, token::authority = owner, token::token_program = reward_token_program)]
+    #[account(mut, associated_token::mint = reward_mint, associated_token::authority = owner, associated_token::token_program = reward_token_program)]
     pub owner_reward_token: Box<InterfaceAccount<'info, TokenAccount>>,
     pub stake_token_program: Interface<'info, TokenInterface>,
     pub reward_token_program: Interface<'info, TokenInterface>,
