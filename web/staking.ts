@@ -244,8 +244,9 @@ export function explain(error: unknown): string {
 /** Tests the transaction first, so a wallet never asks to approve something that would fail. */
 export async function send(connection: Connection, wallet: Wallet, instructions: TransactionInstruction[], signers: Keypair[] = []): Promise<string> {
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+  // The slightly random fee keeps two equal actions in a row from counting as one transaction.
   const tx = new Transaction({ feePayer: wallet.publicKey, blockhash, lastValidBlockHeight }).add(
-    ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 20_000 }), ...instructions);
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 20_000 + Math.floor(Math.random() * 5_000) }), ...instructions);
   const test = await connection.simulateTransaction(tx);
   if (test.value.err) throw new Error(JSON.stringify(test.value.err) + " " + (test.value.logs ?? []).filter((l) => /insufficient/i.test(l)).join(" "));
   const signature = await wallet.sendTransaction(tx, connection, { signers });
