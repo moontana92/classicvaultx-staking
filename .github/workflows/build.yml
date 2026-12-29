@@ -18,20 +18,23 @@ jobs:
         run: |
           sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
-      - name: Build for Solana
+      - name: Build the test version
         run: |
           solana --version
-          cargo build-sbf --version
-          cargo build-sbf --help | grep -A3 -- --arch
-          # v0 is the program format every current Solana cluster accepts.
+          # The Rust test chain only understands the older v0 format.
           cargo build-sbf --arch v0 --manifest-path programs/classicvaultx-staking/Cargo.toml
-          readelf -h target/deploy/classicvaultx_staking.so | grep -E "Machine|Flags"
       - name: Run the same tests against the compiled contract
         run: |
           TEST_COMPILED=1 BPF_OUT_DIR="$PWD/target/deploy" ./test.sh --test chain -- --test-threads=1 --nocapture > compiled.log 2>&1 || { grep -vE "DEBUG" compiled.log | tail -40; exit 1; }
           grep -E "^test |test result" compiled.log
           echo "Highest compute use:"; grep -oE "$(grep -oE '^declare_id!\("[^"]+' programs/classicvaultx-staking/src/lib.rs | cut -d'"' -f2) consumed [0-9]+" compiled.log | awk '{print $3}' | sort -n | tail -1
           git checkout Cargo.lock
+      - name: Build the launch version
+        run: |
+          # Mainnet no longer accepts new v0 programs; v3 is what it takes today.
+          rm target/deploy/classicvaultx_staking.so
+          cargo build-sbf --arch v3 --manifest-path programs/classicvaultx-staking/Cargo.toml
+          readelf -h target/deploy/classicvaultx_staking.so | grep Flags
       - name: Launch on a local node with mainnet's current rules
         run: |
           solana-test-validator --reset --quiet --clone-feature-set --url mainnet-beta > validator.log 2>&1 &
