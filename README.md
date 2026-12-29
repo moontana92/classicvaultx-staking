@@ -1,19 +1,15 @@
 # CLASSICVAULTX staking contract
 
-Status: written and tested on a simulated chain. NOT compiled for Solana yet, NOT deployed, NOT audited.
+Status: for testing on devnet. NOT audited, NOT for real money.
 
-## What it does
-- Visitors lock SOLC for 90 days. Only they can withdraw it, and they get the full amount back.
-- The pool authority funds rewards in SOLC, SOL or both. Unfunded means rewards are 0.
-- Rewards flow evenly over the period you choose (1 day to 2 years), shared by stake size, claimable at any time.
-- If nobody is staking, the reward clock waits.
+- Stake a token for a fixed time and get it back with a fixed reward (defaults on the website: 7 days 15%, 14 days 25%, 30 days 35%).
+- A pool stakes one token and pays one token, which can be the same or different.
+- Every reward is set aside in full when the stake is made. If the budget cannot cover it, the stake is refused.
+- New pools are "owner only" until the owner opens them.
 
-## What the pool authority can and cannot do
-Can: fund rewards, pause new stakes, hand the role to another wallet (the new wallet must accept).
-Cannot: withdraw stakes, take rewards back out, change the lock, stop claims or withdrawals.
+The pool owner can: open or close the pool, change the offer for future stakes, withdraw budget that is not promised to anyone.
+The pool owner cannot: touch stakes, change existing stakes, block withdrawals.
+Separate power: whoever holds the program's upgrade key can replace the code.
 
-Separate power: whoever holds the program's upgrade key can replace the contract's code. Tell stakers who holds it.
-
-## Tests
-`./test.sh` needs Rust. `test-shim` is used for tests only and never goes on-chain.
-The program ID in `lib.rs` is a placeholder and must be replaced before deployment.
+Tests: `./test.sh` (needs Rust). `test-shim` is for tests only.
+Devnet: `devnet/launch.mjs` uploads the contract and creates worthless practice coins. It refuses to run on mainnet.

@@ -1,9 +1,10 @@
 name: Test and build contract
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -49,7 +50,21 @@ jobs:
           ls -l classicvaultx_staking.so
           sha256sum classicvaultx_staking.so
           solana rent "$(stat -c %s classicvaultx_staking.so)"
+      - name: Try the devnet launcher on the local node
+        run: |
+          cp target/deploy/classicvaultx_staking.so devnet/
+          cd devnet && npm install --no-fund --no-audit
+          export DEVNET_TEST_SEED="$(openssl rand -hex 32)" RPC=http://127.0.0.1:8899
+          node launch.mjs
+          echo "--- second run must only confirm"
+          node launch.mjs
       - uses: actions/upload-artifact@v5
         with:
           name: classicvaultx-staking-program
           path: target/deploy/classicvaultx_staking.so
+      - name: Publish the compiled file on the builds branch
+        run: |
+          mkdir /tmp/out && cp target/deploy/classicvaultx_staking.so /tmp/out/ && cd /tmp/out
+          sha256sum classicvaultx_staking.so > SHA256.txt && echo "source commit $GITHUB_SHA" >> SHA256.txt
+          git init -q -b builds && git add . && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Build of $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds

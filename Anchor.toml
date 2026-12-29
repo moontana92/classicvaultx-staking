@@ -2,7 +2,7 @@
 anchor_version = "0.32.1"
 
 [programs.devnet]
-classicvaultx_staking = "CBio5MrD6BQ3ywsmsitracFkscYLkAt7EWh9oG1DmgaG"
+classicvaultx_staking = "7JDTm5VUp6197ZPWoeXSSe6Ra6qKf6o1cZYDSQt8D6h7"
 
 [provider]
 cluster = "devnet"
