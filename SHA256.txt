@@ -1,0 +1,2 @@
+b0c4f7e5f33baed34011c031f24bcd678061ab44479567d1557f7537bc254f44  classicvaultx_staking.so
+source commit a2687a7e615b9ad3c2191068096909bdcf7a19c0
